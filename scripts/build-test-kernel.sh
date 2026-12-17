@@ -75,14 +75,16 @@ fetch "https://cdn.kernel.org/pub/linux/kernel/v${LINUX_VERSION%%.*}.x/sha256sum
 (cd "$DL" && grep " $LINUX_TAR\$" "linux-sha256sums-$LINUX_VERSION.asc" | sha256sum -c --quiet)
 
 LINUX=$BUILD/linux-$LINUX_VERSION
-if [ ! -f "$LINUX/.patched" ]; then
+# Patch again when the patches change
+PATCHES_SUM=$(cat "$REPO"/patches/linux/*.patch | sha256sum | cut -d' ' -f1)
+if [ "$(cat "$LINUX/.patched" 2>/dev/null)" != "$PATCHES_SUM" ]; then
   rm -rf "$LINUX"
   tar -xJf "$DL/$LINUX_TAR" -C "$BUILD"
   for p in "$REPO"/patches/linux/*.patch; do
     echo "Applying $(basename "$p")"
     patch -d "$LINUX" -p1 -s < "$p"
   done
-  touch "$LINUX/.patched"
+  echo "$PATCHES_SUM" > "$LINUX/.patched"
 fi
 
 # Config: the system's base config and Nerves fragment

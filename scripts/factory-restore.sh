@@ -79,15 +79,26 @@ while read -r name start; do
   restore "$name" "$start"
 done <<< "$LAYOUT"
 
+# The backup GPT says in its own header which sector it's the last one at
+BACKUP_GPT_START=$(python3 -I - "$PARTS/gpt-backup-reconstructed.bin" <<'PY'
+import struct, sys
+gpt = open(sys.argv[1], "rb").read()
+header = gpt[-512:]
+if len(gpt) != 33 * 512 or header[:8] != b"EFI PART":
+    sys.exit("gpt-backup-reconstructed.bin isn't a backup partition table")
+print(struct.unpack_from("<Q", header, 24)[0] - 32)
+PY
+)
+
 if [ "$WITH_IDB" = 1 ]; then
   restore 00-gpt-idbloader 0
 else
   echo "Writing the primary GPT"
   { zcat "$PARTS/00-gpt-idbloader.img.gz" || true; } | head -c $((34 * 512)) > "$WORK/gpt-primary.bin"
   # Write the backup GPT first, so both copies are never inconsistent at once
-  rkdeveloptool wl 61063135 "$PARTS/gpt-backup-reconstructed.bin" >/dev/null
+  rkdeveloptool wl "$BACKUP_GPT_START" "$PARTS/gpt-backup-reconstructed.bin" >/dev/null
   rkdeveloptool wl 0 "$WORK/gpt-primary.bin" >/dev/null
 fi
-[ "$WITH_IDB" = 1 ] && rkdeveloptool wl 61063135 "$PARTS/gpt-backup-reconstructed.bin" >/dev/null
+[ "$WITH_IDB" = 1 ] && rkdeveloptool wl "$BACKUP_GPT_START" "$PARTS/gpt-backup-reconstructed.bin" >/dev/null
 
 echo "Factory restore written. Reboot with: rkdeveloptool rd"

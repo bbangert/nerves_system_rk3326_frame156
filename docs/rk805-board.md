@@ -33,9 +33,9 @@ panel stbyb GPIO3_C4, bridge reset GPIO3_C5, touch IRQ GPIO0_B3, PMIC IRQ GPIO0_
 | DSI timing | 152.6 MHz, h 140/40/140, v 20/10/30 | 128 MHz, h 140/32/138, v 20/6/34 (fp/sync/bp) |
 | Backlight PWM | 1 kHz | 20 kHz |
 | Touch | reset GPIO3_C2, _HuiY | reset GPIO3_C6, _1920x1080 (4851 entries, sha256 faa9cce7...), axes revert_x=1 revert_xy=1 revert_y=0 |
-| Audio | RK809 codec, amp GPIO3_C3 | CS4344 DAC (no mainline driver), bitclock inverted, GPIO3_A0 amp, GPIO2_C6 supply |
+| Audio | RK809 codec, amp GPIO3_C3 | CS4344 DAC (pcm5102a driver, patch 0017), bitclock inverted, GPIO3_A0 amp, GPIO2_C6 supply |
 | Wi-Fi power | GPIO0_A1 | GPIO0_A2, plus vbat GPIO3_A3 active low; 32k = RK805 clkout2 |
-| RTC | RK809 | RK805's disabled; hym8563@51 listed but unbound |
+| RTC | RK809 | RK805's (stock disables it and lists an unbound hym8563@51); keeps time here |
 | RAM | 1 GB, DDR 400 MHz | 2 GB, DDR 666 MHz only |
 | Extra | | light sensor on saradc 0 (ls_adc), volume keys on saradc 2 |
 
@@ -43,10 +43,16 @@ panel stbyb GPIO3_C4, bridge reset GPIO3_C5, touch IRQ GPIO0_B3, PMIC IRQ GPIO0_
 - U-Boot needs the board's own stock DT in the boot image's second stage, so
   one boot image can't serve both boards. The kernel Image can: it carries both
   DTBs and picks by the PMIC in the tree U-Boot passes (patch 0006).
-  Apps must not write 400 MHz to it either.
-- drm_logo is reserved at a fixed 0x3df00000; check where U-Boot puts it on 2 GB.
-- scripts/install-rockusb.sh hardcodes DISK_SECTORS=61063168 (this is 61071360).
-- fwup upgrades already require a matching nerves_fw_platform.
+- Apps that set the DDR rate should write the highest of the DMC's
+  `available_frequencies`, not a fixed 400 MHz.
+- The eMMC is 61071360 sectors, 8192 more than the RK809 unit's.
+  scripts/install-rockusb.sh reads the size from the frame.
+- Both boards have the same nerves_fw_platform. Updates tell them apart only
+  by the U-Boot variable `frame156_board`, which the install writes, and a
+  frame without it counts as the RK809 board. An RK805 frame that lost the
+  variable would get the RK809 boot image on its next update: U-Boot then
+  stops in loader mode, and after a power cycle the frame starts the old
+  slot again.
 
 ## Test kernel without root
 
