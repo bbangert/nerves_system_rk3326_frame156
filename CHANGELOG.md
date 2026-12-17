@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Device tree for FRAME156 boards with an RK805 PMIC (untested). The kernel
+  carries both and picks by the PMIC in the stock device tree
+
 ## v0.2.0
 
 * Fix Wi-Fi failing under load: the RK915 driver batched twice as many

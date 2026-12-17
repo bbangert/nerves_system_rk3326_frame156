@@ -1,96 +1,15 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
- * Pastigio FRAME156 15.6" photo frame (Frameo), RK3326.
- *
- * Derived from the stock Android device tree (see docs/hardware.md) and
- * the upstream rk3326-odroid-go board files.
- *
- * Bring-up notes:
- * - eMMC is limited to high speed (no HS200) until HS200 is verified.
- * - The display is DSI -> Lontium LT8911EXB (our driver, patch 0005) ->
- *   eDP panel (panel-edp, patch 0001). The bridge must be programmed with
- *   the DSI host's own timings. vcc3v3_lcd stays on while bring-up
- *   continues.
- * - The gpioN aliases are needed by the vendor U-Boot's PMIC driver when
- *   it runs from this device tree (recovery test images).
- * - ramoops matches the stock Android layout exactly, so Android can read
- *   back a failed boot's log from /sys/fs/pstore.
+ * Pastigio FRAME156 with the RK809 PMIC. The RK805 board has its own file,
+ * rk3326-pastigio-frame156-rk805.dts.
  */
 
 /dts-v1/;
-#include <dt-bindings/gpio/gpio.h>
-#include <dt-bindings/interrupt-controller/irq.h>
-#include <dt-bindings/pinctrl/rockchip.h>
-#include "rockchip/rk3326.dtsi"
+#include "rk3326-pastigio-frame156.dtsi"
 
 / {
 	model = "Pastigio FRAME156";
 	compatible = "pastigio,frame156", "rockchip,rk3326";
-
-	aliases {
-		/*
-		 * The vendor U-Boot finds GPIO controllers by "gpioN" in the
-		 * node name or aliases. Mainline names them gpio@..., so
-		 * without these its PMIC driver fails to probe whenever it
-		 * runs from this DTB (and it then drops into download mode).
-		 */
-		gpio0 = &gpio0;
-		gpio1 = &gpio1;
-		gpio2 = &gpio2;
-		gpio3 = &gpio3;
-		mmc0 = &emmc;
-		mmc1 = &sdmmc;
-		mmc2 = &sdio;
-	};
-
-	chosen {
-	};
-
-	reserved-memory {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-
-		/* Same location and layout as stock Android's ramoops */
-		ramoops@110000 {
-			compatible = "ramoops";
-			reg = <0x0 0x00110000 0x0 0xf0000>;
-			record-size = <0x20000>;
-			console-size = <0x80000>;
-			pmsg-size = <0x50000>;
-		};
-
-		/* U-Boot's boot logo buffer (1920x1080 24-bpp BMP) */
-		drm_logo: framebuffer@3df00000 {
-			reg = <0x0 0x3df00000 0x0 0x600000>;
-			no-map;
-		};
-	};
-
-	backlight: backlight {
-		compatible = "pwm-backlight";
-		pwms = <&pwm1 0 1000000 0>;
-		enable-gpios = <&gpio3 RK_PC0 GPIO_ACTIVE_HIGH>;
-		brightness-levels = <0 255>;
-		num-interpolated-steps = <255>;
-		default-brightness-level = <200>;
-	};
-
-	/* 15.6" 1920x1080 eDP panel behind the LT8911EXB */
-	panel {
-		compatible = "pastigio,frame156-panel";
-		backlight = <&backlight>;
-		power-supply = <&vcc3v3_lcd>;
-		/* Panel standby (STBYB), high = running */
-		enable-gpios = <&gpio3 RK_PC4 GPIO_ACTIVE_HIGH>;
-		no-hpd;
-
-		port {
-			panel_in_edp: endpoint {
-				remote-endpoint = <&bridge_out_edp>;
-			};
-		};
-	};
 
 	/*
 	 * The RK809 headphone outputs feed an external speaker amplifier
@@ -180,77 +99,10 @@
 		/* Wi-Fi power enable (stock WIFI,poweren_gpio), high = on */
 		reset-gpios = <&gpio0 RK_PA1 GPIO_ACTIVE_LOW>;
 	};
-
-	vcc5v0_sys: regulator-vcc5v0-sys {
-		compatible = "regulator-fixed";
-		regulator-name = "vcc5v0_sys";
-		regulator-always-on;
-		regulator-boot-on;
-		regulator-min-microvolt = <5000000>;
-		regulator-max-microvolt = <5000000>;
-	};
 };
 
-/*
- * px30.dtsi's CPU table (600-1296 MHz) is kept as is. Stock lists 1416 and
- * 1512 MHz too, but on this chip's grade (bin 0, L1) its clock driver
- * programs the APLL for 1296 MHz and only reports the higher rate; a real
- * 1416 MHz hangs it. Stock's 408 and 1248 MHz would share their
- * neighbours' voltages, so the energy model marks them inefficient and
- * schedutil never picks them.
- */
-&cpu0 {
-	cpu-supply = <&vdd_arm>;
-};
-
-&cpu1 {
-	cpu-supply = <&vdd_arm>;
-};
-
-&cpu2 {
-	cpu-supply = <&vdd_arm>;
-};
-
-&cpu3 {
-	cpu-supply = <&vdd_arm>;
-};
-
-&display_subsystem {
-	status = "okay";
-};
-
-&dsi {
-	#address-cells = <1>;
-	#size-cells = <0>;
-	status = "okay";
-
-	ports {
-		mipi_out: port@1 {
-			reg = <1>;
-
-			mipi_out_bridge: endpoint {
-				remote-endpoint = <&bridge_in_dsi>;
-			};
-		};
-	};
-};
-
-&dsi_dphy {
-	status = "okay";
-};
-
-&emmc {
-	bus-width = <8>;
-	cap-mmc-highspeed;
-	no-sd;
-	no-sdio;
-	non-removable;
-	status = "okay";
-};
-
-&gpu {
-	mali-supply = <&vdd_logic>;
-	status = "okay";
+&backlight {
+	pwms = <&pwm1 0 1000000 0>;
 };
 
 &i2c0 {
@@ -573,55 +425,14 @@
 	status = "okay";
 };
 
+&panel {
+	compatible = "pastigio,frame156-panel";
+};
+
 &pmu_io_domains {
 	pmuio1-supply = <&vcc3v0_pmu>;
 	pmuio2-supply = <&vcc3v0_pmu>;
 	status = "okay";
-};
-
-&pmugrf {
-	reboot-mode {
-		/* Vendor U-Boot exposes the eMMC as USB mass storage */
-		mode-ums = <0x5242c30c>;
-	};
-};
-
-&pwm1 {
-	status = "okay";
-};
-
-&saradc {
-	vref-supply = <&vcc1v8_soc>;
-	status = "okay";
-};
-
-&sdio {
-	#address-cells = <1>;
-	#size-cells = <0>;
-	bus-width = <4>;
-	cap-sd-highspeed;
-	cap-sdio-irq;
-	keep-power-in-suspend;
-	max-frequency = <50000000>;
-	mmc-pwrseq = <&sdio_pwrseq>;
-	non-removable;
-	no-sd;
-	no-mmc;
-	status = "okay";
-
-	/*
-	 * RK915 Wi-Fi (SDIO ID 0296:5348), out-of-tree driver (package/rk915).
-	 * The compatible also selects its MMC quirks (patch 0008).
-	 */
-	wifi@1 {
-		compatible = "rockchip,rk915";
-		reg = <1>;
-		interrupt-parent = <&gpio0>;
-		interrupts = <RK_PA5 IRQ_TYPE_LEVEL_HIGH>;
-		interrupt-names = "host-wake";
-		pinctrl-names = "default";
-		pinctrl-0 = <&wifi_host_wake_l>;
-	};
 };
 
 &sdmmc {
@@ -632,57 +443,7 @@
 	status = "okay";
 };
 
-&tsadc {
-	status = "okay";
-};
-
-&u2phy {
-	status = "okay";
-
-	u2phy_host: host-port {
-		phy-supply = <&vcc5v0_host>;
-		status = "okay";
-	};
-
-	u2phy_otg: otg-port {
-		status = "okay";
-	};
-};
-
-/* USB-A host port */
-&usb_host0_ehci {
-	status = "okay";
-};
-
-&usb_host0_ohci {
-	status = "okay";
-};
-
-/* USB-C: device only (gadget networking and serial console) */
-&usb20_otg {
-	dr_mode = "peripheral";
-	status = "okay";
-};
-
-&vopb {
-	status = "okay";
-};
-
-&vopb_mmu {
-	status = "okay";
-};
-
-&wdt {
-	status = "okay";
-};
-
 &pinctrl {
-	pmic {
-		pmic_int: pmic-int {
-			rockchip,pins = <0 RK_PB2 RK_FUNC_GPIO &pcfg_pull_up>;
-		};
-	};
-
 	audio {
 		spk_ctl: spk-ctl {
 			rockchip,pins = <3 RK_PC3 RK_FUNC_GPIO &pcfg_pull_none>;
@@ -699,10 +460,6 @@
 	sdio-pwrseq {
 		wifi_enable_h: wifi-enable-h {
 			rockchip,pins = <0 RK_PA1 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-		wifi_host_wake_l: wifi-host-wake-l {
-			rockchip,pins = <0 RK_PA5 RK_FUNC_GPIO &pcfg_pull_down>;
 		};
 	};
 };

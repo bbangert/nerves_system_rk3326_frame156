@@ -1,0 +1,63 @@
+# The RK805 board
+
+Some FRAME156 units have another board: an RK805 PMIC instead of the RK809,
+and 2 GB of RAM. These are the differences, read from its stock firmware.
+**Status:** the device tree builds, but hasn't run on a frame. Audio, the
+light sensor and DDR scaling aren't done.
+
+## Identity
+Both: ro.product.model=FRAME156, brand Pastigio, same DT model string.
+Stock builds: v2026010414 (RK809) / v2026051219 (RK805). Model name can't tell
+them apart. Reliable: /i2c@ff180000/pmic@20 (RK809) vs /i2c@ff180000/rk805@18.
+
+## Same
+RK3326, GPU, eMMC controller, partition starts p1-p15, stock U-Boot 2017.09 /
+4.4.138, DDR init V2.06, reboot modes, RK915 Wi-Fi, LT8911EXB at 0x29,
+accelerometer 0x4c (mc3230 driver), i2s1, backlight pwm1 + GPIO3_C0,
+panel stbyb GPIO3_C4, bridge reset GPIO3_C5, touch IRQ GPIO0_B3, PMIC IRQ GPIO0_B2.
+
+## Different (RK809 board -> RK805 board)
+| | RK809 | RK805 |
+|---|---|---|
+| PMIC | 0x20 | 0x18, mainline rk8xx driver (already in our kernel config) |
+| DCDC1 / DCDC2 | logic / arm | **arm / logic (swapped)**; ramp 12500 |
+| DCDC3 / DCDC4 | ddr / 3.0V | ddr / 3.0V |
+| LDOs | 9 | LDO1 1.8 soc, LDO2 3.0, LDO3 0.9 |
+| vcc3v3_lcd | PMIC switch | fixed, GPIO3_C7 high |
+| vcc5v0_host | PMIC switch | fixed, GPIO3_A4 high |
+| vcc_sd | LDO6 | fixed, GPIO3_B7 low |
+| io-domains | see dts | vccio1/2/4/5 + pmuio1/2 = vcc_3v0, vccio3 = LDO2 3.0V (was 1.8V) |
+| Bridge bus | i2c2 | i2c1, 100 kHz |
+| Panel enable | - | GPIO3_A5 high |
+| DSI timing | 152.6 MHz, h 140/40/140, v 20/10/30 | 128 MHz, h 140/32/138, v 20/6/34 (fp/sync/bp) |
+| Backlight PWM | 1 kHz | 20 kHz |
+| Touch | reset GPIO3_C2, _HuiY | reset GPIO3_C6, _1920x1080 (4851 entries, sha256 faa9cce7...), axes revert_x=1 revert_xy=1 revert_y=0 |
+| Audio | RK809 codec, amp GPIO3_C3 | CS4344 DAC (no mainline driver), bitclock inverted, GPIO3_A0 amp, GPIO2_C6 supply |
+| Wi-Fi power | GPIO0_A1 | GPIO0_A2, plus vbat GPIO3_A3 active low; 32k = RK805 clkout2 |
+| RTC | RK809 | RK805's disabled; hym8563@51 listed but unbound |
+| RAM | 1 GB, DDR 400 MHz | 2 GB, DDR 666 MHz only |
+| Extra | | light sensor on saradc 0 (ls_adc), volume keys on saradc 2 |
+
+## Watch out
+- U-Boot needs the board's own stock DT in the boot image's second stage, so
+  one boot image can't serve both boards. The kernel Image can: it carries both
+  DTBs and picks by the PMIC in the tree U-Boot passes (patch 0006).
+- Our DMC patches use the RK809 board's timings, so DDR scaling is off here.
+  Apps must not write 400 MHz to it either.
+- drm_logo is reserved at a fixed 0x3df00000; check where U-Boot puts it on 2 GB.
+- scripts/install-rockusb.sh hardcodes DISK_SECTORS=61063168 (this is 61071360).
+- fwup upgrades already require a matching nerves_fw_platform.
+
+## Test kernel without root
+
+Loader mode (hold the power button while plugging in power) allows writes
+anywhere but reads only below 32 MiB, so back up first through
+`adb reboot ums`, which needs no root.
+
+Build with `STOCK_RESOURCE` set to this board's own resource partition, then
+write `recovery.img` to the recovery partition (sector 217088). Don't go
+through Android to start it: `/system/bin/install-recovery.sh` puts the stock
+recovery back. Put `boot-recovery` 16 KiB into misc (sector 32800)
+instead: that's where this U-Boot looks for images older than Android 10. U-Boot then boots recovery until that's cleared, which the test
+initramfs does. If the kernel hangs before that, go back to loader mode and
+zero the 4 sectors from 32800.

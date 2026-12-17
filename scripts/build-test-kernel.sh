@@ -45,7 +45,7 @@ mkdir -p "$DL" "$OUT"
   exit 1
 }
 
-for tool in bc flex bison mkbootimg cpio; do
+for tool in bc flex bison cpio; do
   command -v $tool >/dev/null || { echo "Missing host tool: $tool" >&2; exit 1; }
 done
 
@@ -88,21 +88,25 @@ cp "$REPO/linux/linux-7.1.config" "$LINUX/.config"
 "$LINUX/scripts/kconfig/merge_config.sh" -m -O "$LINUX" "$LINUX/.config" "$REPO/linux/nerves.fragment" >/dev/null
 "${KMAKE[@]}" olddefconfig >/dev/null
 
-cp "$REPO/dts/rk3326-pastigio-frame156.dts" "$LINUX/arch/arm64/boot/dts/"
-"${KMAKE[@]}" rk3326-pastigio-frame156.dtb
+cp "$REPO"/dts/rk3326-pastigio-frame156* "$LINUX/arch/arm64/boot/dts/"
+"${KMAKE[@]}" rk3326-pastigio-frame156.dtb rk3326-pastigio-frame156-rk805.dtb
 
 # The vendor U-Boot parses the device tree in the boot image's resource
 # for its own drivers and can't cope with ours, so it gets the stock one
-# (below), and the test kernel carries ours (patch 0006).
+# (below), and the test kernel carries ours (patch 0006): one per PMIC,
+# picked by the one in the stock device tree.
 DTB=$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156.dtb
+DTB_ALT=$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156-rk805.dtb
 "$LINUX/scripts/config" --file "$LINUX/.config" \
-  --enable ARM64_BUILTIN_DTB_OVERRIDE --set-str ARM64_BUILTIN_DTB_PATH "$DTB"
+  --enable ARM64_BUILTIN_DTB_OVERRIDE --set-str ARM64_BUILTIN_DTB_PATH "$DTB" \
+  --set-str ARM64_BUILTIN_DTB_ALT_PATH "$DTB_ALT" \
+  --set-str ARM64_BUILTIN_DTB_ALT_COMPATIBLE rockchip,rk805
 "${KMAKE[@]}" olddefconfig >/dev/null
 # .incbin isn't dependency-tracked, so always relink the blob
 rm -f "$LINUX/arch/arm64/kernel/builtin_dtb.o"
 "${KMAKE[@]}" Image
 cp "$LINUX/arch/arm64/boot/Image" "$OUT/Image"
-cp "$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156.dtb" "$OUT/"
+cp "$DTB" "$DTB_ALT" "$OUT/"
 
 # Static busybox for the initramfs
 BUSYBOX_TAR=busybox-$BUSYBOX_VERSION.tar.bz2
@@ -150,13 +154,9 @@ done
 python3 -I "$REPO/scripts/rk-resource.py" pack "$OUT/resource.img" "${RESOURCE_FILES[@]}"
 
 # Same layout and load addresses as the stock recovery image
-mkbootimg --header_version 0 --pagesize 2048 --base 0x10000000 \
-  --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 \
-  --second_offset 0x00f00000 --tags_offset 0x00000100 \
-  --kernel "$OUT/Image" --ramdisk "$OUT/initramfs.cpio.gz" \
-  --second "$OUT/resource.img" \
-  --cmdline "$CMDLINE" \
-  -o "$OUT/recovery.img"
+python3 -I "$REPO/scripts/rk-images.py" bootimg \
+  "$OUT/Image" "$CMDLINE" "$OUT/recovery.img" \
+  "$OUT/initramfs.cpio.gz" "$OUT/resource.img"
 
 ls -l "$OUT/recovery.img"
 max=$((143360 * 512))
