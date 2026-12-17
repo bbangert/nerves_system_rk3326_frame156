@@ -7,6 +7,7 @@
 * `silead` touch driver: accept a chip that does not acknowledge its reset
   command, as on the RK805 board
 * Sound through the RK805 board's CS4344 DAC
+* DDR at up to 666 MHz on the RK805 board, stock's rate (untested)
 
 ## v0.2.0
 

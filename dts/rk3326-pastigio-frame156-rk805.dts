@@ -9,8 +9,6 @@
  * i2c1, and the panel timings are different.
  *
  * Left out for now:
- * - DDR scaling: the loader sets the rate. Stock runs 666 MHz only, and the
- *   timings in our DMC driver are the RK809 board's.
  * - The light sensor on SARADC channel 0: the frame tested has none fitted,
  *   and the input reads full scale.
  */
@@ -48,6 +46,41 @@
 		enable-active-high;
 		startup-delay-us = <50000>;
 		vin-supply = <&vcc3v3_lcd>;
+	};
+
+	/*
+	 * DDR rate through BL31, as on the RK809 board and with the same stock
+	 * timings. The loader starts at 333 MHz; stock then runs 666 MHz all the
+	 * time, with 786 MHz disabled. The voltage is for the slowest chip grade:
+	 * stock goes as low as 950 mV on the fastest.
+	 */
+	dfi: dfi@ff610000 {
+		compatible = "rockchip,px30-dfi";
+		reg = <0x0 0xff610000 0x0 0x400>;
+		rockchip,pmu = <&pmugrf>;
+	};
+
+	dmc: dmc {
+		compatible = "rockchip,px30-dmc";
+		interrupts = <GIC_SPI 105 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "complete";
+		devfreq-events = <&dfi>;
+		operating-points-v2 = <&dmc_opp_table>;
+		center-supply = <&vdd_logic>;
+	};
+
+	dmc_opp_table: opp-table-dmc {
+		compatible = "operating-points-v2";
+
+		opp-328000000 {
+			opp-hz = /bits/ 64 <328000000>;
+			opp-microvolt = <950000>;
+		};
+
+		opp-666000000 {
+			opp-hz = /bits/ 64 <666000000>;
+			opp-microvolt = <1050000>;
+		};
 	};
 
 	/* DAC supply; on at all times, as in stock */
@@ -323,6 +356,26 @@
 		touchscreen-size-y = <1152>;
 		touchscreen-inverted-x;
 		touchscreen-inverted-y;
+	};
+};
+
+/*
+ * The DDR holds vdd_logic at 1.05 V, so the GPU has to accept more than the
+ * minimum its slower rates need. Stock's 520 MHz entry can't be made from any
+ * PLL it has running, so 480 MHz is the top here too.
+ */
+&gpu_opp_table {
+	opp-200000000 {
+		opp-microvolt = <950000 950000 1175000>;
+	};
+	opp-300000000 {
+		opp-microvolt = <975000 975000 1175000>;
+	};
+	opp-400000000 {
+		opp-microvolt = <1050000 1050000 1175000>;
+	};
+	opp-480000000 {
+		opp-microvolt = <1125000 1125000 1175000>;
 	};
 };
 
