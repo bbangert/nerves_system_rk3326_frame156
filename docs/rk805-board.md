@@ -2,9 +2,9 @@
 
 Some FRAME156 units have another board: an RK805 PMIC instead of the RK809,
 and 2 GB of RAM. These are the differences, read from its stock firmware.
-**Status:** tested from the recovery partition: screen, touch, GPU, sound, DDR
-at 666 MHz, accelerometer and Wi-Fi scanning all work. Not yet installed as
-firmware. The light sensor isn't fitted on the frame tested.
+**Status:** installed and running: screen, touch, GPU, sound, DDR at 666 MHz,
+accelerometer, Wi-Fi and an update over Wi-Fi all work. Falling back from a
+failed update is untested on this board. The light sensor isn't fitted on the frame tested.
 
 ## Identity
 Both: ro.product.model=FRAME156, brand Pastigio, same DT model string.

@@ -12,8 +12,7 @@ the Panfrost GPU driver, and the boot and update logic needed to run Nerves
 under the frame's stock Rockchip bootloader, which is kept as-is.
 
 **Status:** bring-up. Everything in the hardware table below has been
-verified on a real frame, except that Wi-Fi has only been seen scanning
-(joining a network is untested) and the USB-A port is untested.
+verified on a real frame, except the USB-A port.
 
 ## Using
 
