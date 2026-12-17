@@ -36,9 +36,21 @@ rkdeveloptool ld 2>/dev/null | grep -q Loader || {
 
 mkdir -p "$WORK"
 
+# Some builds of rkdeveloptool take rl's length in sectors, others in bytes
+rkdeveloptool rl 0 2 "$WORK/probe.bin" >/dev/null
+if [ "$(stat -c%s "$WORK/probe.bin")" = 1024 ]; then RL_UNIT=1; else RL_UNIT=512; fi
+read_sectors() { # start count file
+  : > "$3"
+  rkdeveloptool rl "$1" $(($2 * RL_UNIT)) "$3" >/dev/null
+  if [ "$(stat -c%s "$3")" != $(($2 * 512)) ]; then
+    echo "Reading $2 sectors at $1 gave the wrong size" >&2
+    exit 1
+  fi
+}
+
 # The eMMC's size varies between frames. The partition table that's there,
 # stock or ours, says where its backup is: in the last sector.
-rkdeveloptool rl 0 $((2 * 512)) "$WORK/old-gpt.bin" >/dev/null
+read_sectors 0 2 "$WORK/old-gpt.bin"
 DISK_SECTORS=$(python3 -I - "$WORK/old-gpt.bin" <<'PY'
 import struct, sys
 gpt = open(sys.argv[1], "rb").read()
@@ -55,7 +67,7 @@ BACKUP_GPT_START=$((DISK_SECTORS - 33))
 
 # Two boards are sold as the FRAME156. The stock device tree in the resource
 # partition has the PMIC that tells them apart.
-rkdeveloptool rl $RESOURCE_START $((2048 * 512)) "$WORK/resource.bin" >/dev/null
+read_sectors $RESOURCE_START 2048 "$WORK/resource.bin"
 BOARD=$(python3 -I - "$WORK/resource.bin" <<'PY'
 import sys
 data = open(sys.argv[1], "rb").read()
@@ -103,7 +115,7 @@ write gpt-backup $BACKUP_GPT_START
 write gpt-primary 0
 
 # The vendor rockusb only allows reads below 32 MiB, which covers the GPT
-rkdeveloptool rl 0 $((34 * 512)) "$WORK/verify.bin" >/dev/null
+read_sectors 0 34 "$WORK/verify.bin"
 if cmp -s "$WORK/verify.bin" "$WORK/gpt-primary.bin"; then
   echo "Installed. Reboot with: rkdeveloptool rd"
 else
