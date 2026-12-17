@@ -7,6 +7,8 @@
 * `silead` touch driver: accept a chip that does not acknowledge its reset
   command, as on the RK805 board
 * Sound through the RK805 board's CS4344 DAC
+* One firmware for both boards: `scripts/install-rockusb.sh` reads which one
+  the frame has, and updates keep to it. It also works with other eMMC sizes
 * DDR at up to 666 MHz on the RK805 board, stock's rate
 
 ## v0.2.0

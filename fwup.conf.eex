@@ -18,12 +18,33 @@ require-fwup-version="1.12.0"
 
 include("${NERVES_SDK_IMAGES:-.}/fwup_include/fwup-common.conf")
 include("${NERVES_SDK_IMAGES:-.}/fwup_include/fwup-gpt.conf")
+# Made by post-createfs.sh
+include("${NERVES_SDK_IMAGES:-.}/fwup_include/boot-layout.conf")
+define-eval(BOOT_A_SECOND_OFFSET, "${BOOT_A_PART_OFFSET} + ${BOOT_SECOND_OFFSET}")
+define-eval(BOOT_B_SECOND_OFFSET, "${BOOT_B_PART_OFFSET} + ${BOOT_SECOND_OFFSET}")
 
 <%
 slots = [
   %{name: "a", other: "b"},
   %{name: "b", other: "a"}
 ]
+
+# The boot images are the RK809 board's. The RK805 board's have another
+# header page and second stage (its stock device tree for U-Boot), written
+# over the RK809 ones. Its tasks come first, since fwup takes the first one
+# that matches; a frame without the variable is an RK809 board.
+boards = [:rk805, :rk809]
+
+rk805_overlay = fn slot ->
+  up = String.upcase(slot)
+
+  """
+      on-resource boot-#{slot}-rk805-header.bin { raw_write(${BOOT_#{up}_PART_OFFSET}) }
+      on-resource boot-rk805-second.bin {
+          raw_write(${BOOT_#{up}_SECOND_OFFSET})
+      }
+  """
+end
 %>
 # File resources are listed in the order that they are included in the .fw
 # file. This is important, since this is the order that they're written on a
@@ -36,7 +57,13 @@ file-resource uboot-env.bin {
     host-path = "${NERVES_SYSTEM}/images/boot-<%= slot.name %>.img"
     assert-size-lte = ${BOOT_<%= String.upcase(slot.name) %>_PART_COUNT}
 }
-<% end %>file-resource rootfs.img {
+file-resource boot-<%= slot.name %>-rk805-header.bin {
+    host-path = "${NERVES_SYSTEM}/images/boot-<%= slot.name %>-rk805-header.bin"
+}
+<% end %>file-resource boot-rk805-second.bin {
+    host-path = "${NERVES_SYSTEM}/images/boot-rk805-second.bin"
+}
+file-resource rootfs.img {
     host-path = ${ROOTFS}
 
     # Error out if the rootfs size exceeds the partition size
@@ -52,7 +79,10 @@ uboot-environment uboot-env {
 
 # This firmware task writes everything to the destination media.
 # The stock Rockchip boot chain must already be on the eMMC.
-task complete {
+# "complete" is for the RK809 board and "complete.rk805" for the RK805 board;
+# scripts/install-rockusb.sh picks the right one.
+<%= for board <- Enum.reverse(boards) do %>
+task complete<%= if board == :rk805, do: ".rk805" %> {
     # Only match if not mounted
     require-unmounted-destination = true
 
@@ -60,7 +90,8 @@ task complete {
         # Slot A is the validated one
         gpt_write(gpt-boot-a)
         # No Android bootloader message, which would stick
-        raw_memset(${MISC_PART_OFFSET}, 4, 0x00)
+        # (this U-Boot reads it 16 KiB into misc)
+        raw_memset(${MISC_PART_OFFSET}, 36, 0x00)
     }
 
     on-resource uboot-env.bin {
@@ -70,6 +101,7 @@ task complete {
         include("${NERVES_PROVISIONING}")
 
         uboot_setenv(uboot-env, "nerves_fw_devpath", ${NERVES_FW_DEVPATH})
+        uboot_setenv(uboot-env, "frame156_board", "<%= board %>")
         uboot_setenv(uboot-env, "nerves_fw_boot_slot", "a")
         uboot_setenv(uboot-env, "nerves_fw_active", "a")
         uboot_setenv(uboot-env, "nerves_fw_validated", "1")
@@ -88,7 +120,7 @@ task complete {
     }
 
     on-resource boot-a.img { raw_write(${BOOT_A_PART_OFFSET}) }
-
+<%= if board == :rk805, do: rk805_overlay.("a") %>
     on-resource rootfs.img {
         # write to the first rootfs partition
         raw_write(${ROOTFS_A_PART_OFFSET})
@@ -108,14 +140,17 @@ task complete {
         raw_memset(${APP_PART_OFFSET}, 256, 0xff)
     }
 }
-<%= for slot <- slots do %>
-task upgrade.<%= slot.name %> {
+<% end %>
+<%= for board <- boards, slot <- slots do %>
+task upgrade.<%= slot.name %><%= if board == :rk805, do: ".rk805" %> {
     # This task upgrades the <%= String.upcase(slot.name) %> partition, so make sure we're running
     # on <%= String.upcase(slot.other) %>, and that <%= String.upcase(slot.other) %> is the validated slot. Upgrading
     # from a slot that's on trial would overwrite the firmware to go back to.
     require-path-at-offset("/", ${ROOTFS_<%= String.upcase(slot.other) %>_PART_OFFSET})
     require-uboot-variable(uboot-env, "nerves_fw_boot_slot", "<%= slot.other %>")
 
+<%= if board == :rk805 do %>    require-uboot-variable(uboot-env, "frame156_board", "rk805")
+<% end %>
     # Verify the expected platform/architecture
     require-uboot-variable(uboot-env, "<%= slot.other %>.nerves_fw_platform", "${NERVES_FW_PLATFORM}")
     require-uboot-variable(uboot-env, "<%= slot.other %>.nerves_fw_architecture", "${NERVES_FW_ARCHITECTURE}")
@@ -139,7 +174,7 @@ task upgrade.<%= slot.name %> {
     # after the "reboot recovery" requested at the end, so an error or power
     # failure during this part won't hurt anything.
     on-resource boot-<%= slot.name %>.img { raw_write(${BOOT_<%= String.upcase(slot.name) %>_PART_OFFSET}) }
-    on-resource rootfs.img {
+<%= if board == :rk805, do: rk805_overlay.(slot.name) %>    on-resource rootfs.img {
         delta-source-raw-offset=${ROOTFS_<%= String.upcase(slot.other) %>_PART_OFFSET}
         delta-source-raw-count=${ROOTFS_<%= String.upcase(slot.other) %>_PART_COUNT}
         raw_write(${ROOTFS_<%= String.upcase(slot.name) %>_PART_OFFSET})

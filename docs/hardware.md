@@ -40,7 +40,7 @@ numeric phandles back into labels. GPIO numbers below are
 
 ## Storage
 
-- 29.8 GB Samsung eMMC on `emmc` (`dwmmc@ff390000`): 8-bit, HS200 at
+- 29.1 GB eMMC on `emmc` (`dwmmc@ff390000`): 8-bit, HS200 at
   1.8 V, 150 MHz max.
 - `sdmmc` (`dwmmc@ff370000`) is enabled in the stock device tree
   (4-bit, UHS). Whether there's a physical card slot isn't confirmed.

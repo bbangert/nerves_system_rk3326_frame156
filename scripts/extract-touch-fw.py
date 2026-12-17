@@ -20,9 +20,10 @@ so it's copied out as is.
 
 The record is found by name, so any stock kernel build works. The HuiY
 firmware is the same in the January and April 2026 builds (both units);
-its hash is checked. Other panels (--panel) aren't checked: none of them
-work on this frame's panel, and the system's device tree is only set up
-for this one.
+its hash is checked. The board with an RK805 PMIC uses
+Kingvina_FG1509_2_GSL3676_1920x1080 (--panel), which is checked too; save
+it as gsl3676-rk805.fw. Other panels aren't checked, and the system's
+device trees are only set up for these two.
 """
 import argparse
 import gzip
@@ -32,7 +33,12 @@ import struct
 import sys
 
 PANEL = "Kingvina_FG1509_2_GSL3676_HuiY"
-PANEL_SHA256 = "20d3351a49725d0a3589630642252401054d5627b4a063f8041d9eb7c5ace9c7"
+# Tested panels. The second is the board with an RK805 PMIC.
+TESTED = {
+    PANEL: "20d3351a49725d0a3589630642252401054d5627b4a063f8041d9eb7c5ace9c7",
+    "Kingvina_FG1509_2_GSL3676_1920x1080":
+        "faa9cce76cae5417859131dd0936df5757ada5b6b539690bb32de9f4590a585f",
+}
 # The stock 4.4 kernel's link address (VA_BITS=39) is this plus the Image
 # header's text_offset.
 KIMAGE_VADDR = 0xFFFFFF8008000000
@@ -116,14 +122,15 @@ def main():
     off, entries = found[args.panel]
     fw = image[off:off + 8 * entries]
     digest = hashlib.sha256(fw).hexdigest()
-    if args.panel == PANEL and digest != PANEL_SHA256:
-        sys.exit(f"{args.panel} firmware has sha256 {digest}, expected {PANEL_SHA256}. "
+    expected = TESTED.get(args.panel)
+    if expected and digest != expected:
+        sys.exit(f"{args.panel} firmware has sha256 {digest}, expected {expected}. "
                  "Not written: this kernel's copy differs from the tested one.")
 
     os.makedirs(os.path.dirname(os.path.abspath(args.dst)), exist_ok=True)
     with open(args.dst, "wb") as f:
         f.write(fw)
-    note = "matches the tested firmware" if args.panel == PANEL else "not checked"
+    note = "matches the tested firmware" if expected else "not checked"
     print(f"wrote {args.dst}: {args.panel}, {entries} entries, sha256 {digest} ({note})")
 
 

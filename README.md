@@ -45,12 +45,16 @@ the network.
 The [`example/`](example) directory is a complete Nerves project for this
 system, with SSH, Wi-Fi and the accelerometer set up.
 
+Two boards are sold as the FRAME156, one with an RK809 PMIC and one with an
+RK805 and 2 GB of RAM. The same firmware runs on both. The table describes the
+RK809 one; [docs/rk805-board.md](docs/rk805-board.md) has the differences.
+
 ## Hardware overview
 
 | Peripheral    | Chip                      | Bus          | Address | Linux device |
 |---------------|---------------------------|--------------|---------|--------------|
 | SoC           | Rockchip RK3326, 4x Cortex-A35 | —       | —       | cpufreq 600 MHz–1.3 GHz (`schedutil`) |
-| Memory        | 1 GB DDR3                 | —            | —       | `/sys/class/devfreq/dmc` (194/328/400 MHz) |
+| Memory        | 1 GB DDR3 (2 GB on the RK805 board) | —  | —       | `/sys/class/devfreq/dmc` (194/328/400 MHz; 328/666 on the RK805 board) |
 | Storage       | 32 GB eMMC                | eMMC         | —       | `/dev/mmcblk0` |
 | Display       | 1920x1080 eDP panel via Lontium LT8911EXB | MIPI DSI, I2C2 | 0x29 | `/dev/dri/card0` (rockchip-drm) |
 | Backlight     | PWM                       | PWM1         | —       | `/sys/class/backlight/backlight/` |
@@ -115,9 +119,11 @@ its own, so every boot starts at 332 MHz. To switch:
 File.write!("/sys/class/devfreq/dmc/userspace/set_freq", "400000000")
 ```
 
+On the [RK805 board](docs/rk805-board.md), stock's rate is 666 MHz instead.
+
 The example app does this once the firmware has validated
-(`FrameExample.DdrRate`). 400 MHz is the highest rate stock enables on this
-board; the driver offers nothing above it.
+(`FrameExample.DdrRate`), with the highest rate in `available_frequencies`.
+That's the highest stock enables on each board.
 
 ## Touchscreen
 
@@ -167,6 +173,15 @@ backup of your frame and add it to your own project.
    The script finds the panel's firmware by name, so it works with any
    stock kernel build, and only writes it if its SHA-256 matches the tested
    firmware (`20d3351a49725d0a…`). It prints the full hash on success.
+
+   On the RK805 board, the panel config is
+   `Kingvina_FG1509_2_GSL3676_1920x1080` and the file is
+   `gsl3676-rk805.fw`. One project can have both files:
+
+   ```bash
+   scripts/extract-touch-fw.py --panel Kingvina_FG1509_2_GSL3676_1920x1080 \
+       <stock kernel> ../my_app/rootfs_overlay/lib/firmware/silead/gsl3676-rk805.fw
+   ```
 
 4. **Keep it private.** Add `/rootfs_overlay/lib/firmware/silead/` to your
    project's `.gitignore`, and don't publish firmware images built with it,

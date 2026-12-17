@@ -23,6 +23,14 @@ partition is named `boot`. Each boot image holds:
   (`board/rk-kernel.dtb`). U-Boot builds its own drivers from it; without
   one, its PMIC driver doesn't probe and it drops into loader or recovery mode.
 
+There are two boards (see [rk805-board.md](rk805-board.md)), and each needs its
+own stock device tree there; the kernel picks its device tree by it. The boot
+images in the firmware file are the RK809 board's. For the RK805 board
+(`board/rk-kernel-rk805.dtb`), fwup also writes another header page and second
+stage over the image. It goes by `frame156_board` in the U-Boot environment
+block, which `scripts/install-rockusb.sh` sets: it reads the board from the
+frame's `resource` partition. A frame without the variable is an RK809 board.
+
 An upgrade writes the other slot's boot image and rootfs, then reboots with
 `recovery` (fwup's `reboot_param`) to try it once. nerves_runtime's
 `StartupGuard` validates it after the apps start, and validating rewrites

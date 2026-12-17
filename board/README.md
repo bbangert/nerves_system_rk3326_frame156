@@ -7,6 +7,9 @@ builds its own drivers (PMIC, logo display) from the boot image's device tree
 and misbehaves without one. The Linux kernel ignores it and uses its built-in
 device tree (dts/).
 
+`rk-kernel-rk805.dtb` is the same for the board with an RK805 PMIC, from unit
+3 (firmware FrameO.DP105F.v2026051219). See docs/rk805-board.md.
+
 Units with other panels have their own stock device tree (for example
 unit 2's 1366x768 panel). U-Boot only uses the panel timings for its boot
 logo, so the wrong ones at worst garble the logo before Linux takes over.
