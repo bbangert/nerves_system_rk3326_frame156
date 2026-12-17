@@ -3,7 +3,7 @@
 Some FRAME156 units have another board: an RK805 PMIC instead of the RK809,
 and 2 GB of RAM. These are the differences, read from its stock firmware.
 **Status:** a test image boots on a frame with the screen, touch, GPU, Wi-Fi
-scanning and accelerometer working. Sound is built but not tried, DDR scaling
+scanning and accelerometer working. Sound plays at 48 kHz; DDR scaling
 isn't done, and the light sensor isn't fitted on the frame tested.
 
 ## Identity
@@ -76,7 +76,9 @@ ghost touches, and the directions and range in the device tree are right.
 
 A CS4344 DAC on I2S1, with no control port and so no hardware volume. The
 `pcm5102a` driver covers it (patch 0017). The amplifier enable is GPIO3_A0, the
-DAC supply GPIO2_C6, and stock inverts the bit clock. Not yet heard on a frame.
+DAC supply GPIO2_C6, and stock inverts the bit clock. Heard on a frame at
+48 kHz, with left and right correct. 44.1 kHz failed until patch 0018 let the
+master clock follow the rate; that fix is not tried yet.
 
 `EXTRA_FILES=<dir> scripts/build-test-kernel.sh` adds modules, firmware and
 tools to the test image.

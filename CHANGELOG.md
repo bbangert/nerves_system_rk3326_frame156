@@ -6,7 +6,7 @@
   carries both and picks by the PMIC in the stock device tree
 * `silead` touch driver: accept a chip that does not acknowledge its reset
   command, as on the RK805 board
-* Sound through the RK805 board's CS4344 DAC (untested)
+* Sound through the RK805 board's CS4344 DAC
 
 ## v0.2.0
 
