@@ -1,0 +1,53 @@
+From: Ben Bangert <100193+bbangert@users.noreply.github.com>
+Subject: [PATCH] Input: silead - ignore a missing ACK for the reset command
+
+The GSL3676 on the FRAME156 board with the RK805 resets as soon as it has
+the reset command and never acknowledges the write. The driver took that
+for a failure and gave up with "Registers clear error -6", although the
+chip takes every write after it. The vendor's gslX680 driver sends the
+same command and ignores the result.
+
+Treat -ENXIO from the reset command as success. A chip that is really
+missing has already failed the ID read, and fails the next write.
+
+---
+--- a/drivers/input/touchscreen/silead.c
++++ b/drivers/input/touchscreen/silead.c
+@@ -312,12 +312,26 @@
+ 	input_sync(input);
+ }
+ 
+-static int silead_ts_init(struct i2c_client *client)
++/*
++ * Some chips reset as soon as they have the command and never acknowledge it,
++ * so the write reports -ENXIO although it worked. The vendor driver ignores
++ * the result too. A chip which is really gone fails the next write.
++ */
++static int silead_ts_send_reset(struct i2c_client *client)
+ {
+ 	int error;
+ 
+ 	error = i2c_smbus_write_byte_data(client, SILEAD_REG_RESET,
+ 					  SILEAD_CMD_RESET);
++
++	return error == -ENXIO ? 0 : error;
++}
++
++static int silead_ts_init(struct i2c_client *client)
++{
++	int error;
++
++	error = silead_ts_send_reset(client);
+ 	if (error)
+ 		goto i2c_write_err;
+ 	usleep_range(SILEAD_CMD_SLEEP_MIN, SILEAD_CMD_SLEEP_MAX);
+@@ -351,8 +365,7 @@
+ {
+ 	int error;
+ 
+-	error = i2c_smbus_write_byte_data(client, SILEAD_REG_RESET,
+-					  SILEAD_CMD_RESET);
++	error = silead_ts_send_reset(client);
+ 	if (error)
+ 		goto i2c_write_err;
+ 	usleep_range(SILEAD_CMD_SLEEP_MIN, SILEAD_CMD_SLEEP_MAX);

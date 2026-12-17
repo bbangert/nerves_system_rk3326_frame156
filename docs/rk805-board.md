@@ -61,3 +61,11 @@ recovery back. Put `boot-recovery` 16 KiB into misc (sector 32800)
 instead: that's where this U-Boot looks for images older than Android 10. U-Boot then boots recovery until that's cleared, which the test
 initramfs does. If the kernel hangs before that, go back to loader mode and
 zero the 4 sectors from 32800.
+
+## Touch reset command
+
+The GSL3676 here never acknowledges the reset command (`0xE0 = 0x88`); every
+later write is accepted. Mainline `silead` gave up there with "Registers clear
+error -6". The vendor driver ignores the result, so
+`patches/linux/0016-Input-silead-ignore-a-missing-ACK-for-the-reset-command.patch`
+does the same for that one write. Not yet confirmed on the board.

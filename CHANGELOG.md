@@ -4,6 +4,8 @@
 
 * Device tree for FRAME156 boards with an RK805 PMIC (untested). The kernel
   carries both and picks by the PMIC in the stock device tree
+* `silead` touch driver: accept a chip that does not acknowledge its reset
+  command, as on the RK805 board
 
 ## v0.2.0
 
