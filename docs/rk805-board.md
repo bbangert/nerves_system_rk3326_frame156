@@ -48,11 +48,11 @@ panel stbyb GPIO3_C4, bridge reset GPIO3_C5, touch IRQ GPIO0_B3, PMIC IRQ GPIO0_
 - The eMMC is 61071360 sectors, 8192 more than the RK809 unit's.
   scripts/install-rockusb.sh reads the size from the frame.
 - Both boards have the same nerves_fw_platform. Updates tell them apart only
-  by the U-Boot variable `frame156_board`, which the install writes, and a
-  frame without it counts as the RK809 board. An RK805 frame that lost the
-  variable would get the RK809 boot image on its next update: U-Boot then
-  stops in loader mode, and after a power cycle the frame starts the old
-  slot again.
+  by the U-Boot variable `frame156_board`. The install writes it, and every
+  boot puts it back from the board the kernel found if it's missing or wrong
+  (frame156-preinit). An update counts a frame without it as the RK809 board;
+  an RK805 frame given the RK809 boot image stops in U-Boot's loader mode,
+  and after a power cycle starts the old slot again.
 
 ## Test kernel without root
 

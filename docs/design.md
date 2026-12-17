@@ -29,7 +29,9 @@ images in the firmware file are the RK809 board's. For the RK805 board
 (`board/rk-kernel-rk805.dtb`), fwup also writes another header page and second
 stage over the image. It goes by `frame156_board` in the U-Boot environment
 block, which `scripts/install-rockusb.sh` sets: it reads the board from the
-frame's `resource` partition. A frame without the variable is an RK809 board.
+frame's `resource` partition. Every boot records the board the kernel found
+there if it's missing or wrong (`frame156-preinit`). To an upgrade, a frame
+without the variable is an RK809 board.
 
 An upgrade writes the other slot's boot image and rootfs, then reboots with
 `recovery` (fwup's `reboot_param`) to try it once. nerves_runtime's

@@ -9,7 +9,7 @@
 * Sound through the RK805 board's CS4344 DAC
 * One firmware for both boards: `scripts/install-rockusb.sh` reads which one
   the frame has, and updates keep to it. It also reads the eMMC's size from
-  the frame
+  the frame. Every boot records the board again if that's missing or wrong
 * DDR at up to 666 MHz on the RK805 board, stock's rate
 
 ## v0.2.0
