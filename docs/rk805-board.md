@@ -2,8 +2,9 @@
 
 Some FRAME156 units have another board: an RK805 PMIC instead of the RK809,
 and 2 GB of RAM. These are the differences, read from its stock firmware.
-**Status:** the device tree builds, but hasn't run on a frame. Audio, the
-light sensor and DDR scaling aren't done.
+**Status:** a test image boots on a frame with the screen, touch, GPU, Wi-Fi
+scanning and accelerometer working. Sound is built but not tried, DDR scaling
+isn't done, and the light sensor isn't fitted on the frame tested.
 
 ## Identity
 Both: ro.product.model=FRAME156, brand Pastigio, same DT model string.
@@ -68,4 +69,14 @@ The GSL3676 here never acknowledges the reset command (`0xE0 = 0x88`); every
 later write is accepted. Mainline `silead` gave up there with "Registers clear
 error -6". The vendor driver ignores the result, so
 `patches/linux/0016-Input-silead-ignore-a-missing-ACK-for-the-reset-command.patch`
-does the same for that one write. Not yet confirmed on the board.
+does the same for that one write. Confirmed on the board: no errors, no
+ghost touches, and the directions and range in the device tree are right.
+
+## Sound
+
+A CS4344 DAC on I2S1, with no control port and so no hardware volume. The
+`pcm5102a` driver covers it (patch 0017). The amplifier enable is GPIO3_A0, the
+DAC supply GPIO2_C6, and stock inverts the bit clock. Not yet heard on a frame.
+
+`EXTRA_FILES=<dir> scripts/build-test-kernel.sh` adds modules, firmware and
+tools to the test image.

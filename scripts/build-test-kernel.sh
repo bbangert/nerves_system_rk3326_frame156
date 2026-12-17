@@ -13,6 +13,9 @@
 #
 #   scripts/build-test-kernel.sh
 #
+# EXTRA_FILES=<dir> adds that directory's contents to the initramfs. With
+# vendor firmware in it, don't publish the image.
+#
 # Output: .build/test/recovery.img (plus Image, the dtb and the initramfs)
 set -euo pipefail
 
@@ -141,6 +144,10 @@ done < "$BUSYBOX/busybox.links"
 cp "$REPO/scripts/test-initramfs/init" "$RAMDISK/init"
 cp "$REPO/scripts/test-initramfs/udhcpd.conf" "$RAMDISK/etc/"
 chmod +x "$RAMDISK/init"
+# Extra files for a test: modules, firmware, tools
+if [ -n "${EXTRA_FILES:-}" ]; then
+  cp -a "$EXTRA_FILES/." "$RAMDISK/"
+fi
 (cd "$RAMDISK" && find . | LC_ALL=C sort | cpio -o -H newc --quiet --owner=0:0) | gzip -9 > "$OUT/initramfs.cpio.gz"
 
 # Rockchip resource image for U-Boot: the *stock* device tree and logos,

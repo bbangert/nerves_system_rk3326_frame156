@@ -1,0 +1,59 @@
+From: Ben Bangert <100193+bbangert@users.noreply.github.com>
+Subject: [PATCH] ASoC: pcm5102a: add the Cirrus CS4344
+
+The CS4344 on the FRAME156 board with the RK805 is also a plain I2S DAC
+with no control port, so it needs nothing but its own name and limits.
+The stream gets a name so that a sound card can route it to an amplifier.
+
+---
+--- a/sound/soc/codecs/pcm5102a.c
++++ b/sound/soc/codecs/pcm5102a.c
+@@ -9,6 +9,7 @@
+ #include <linux/init.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
++#include <linux/property.h>
+ 
+ #include <sound/soc.h>
+ 
+@@ -24,6 +25,20 @@
+ 	},
+ };
+ 
++/* Also a plain I2S DAC. It uses the top 24 bits of a sample. */
++static struct snd_soc_dai_driver cs4344_dai = {
++	.name = "cs4344-hifi",
++	.playback = {
++		.stream_name = "DAC Playback",
++		.channels_min = 2,
++		.channels_max = 2,
++		.rates = SNDRV_PCM_RATE_8000_96000,
++		.formats = SNDRV_PCM_FMTBIT_S16_LE |
++			   SNDRV_PCM_FMTBIT_S24_LE |
++			   SNDRV_PCM_FMTBIT_S32_LE
++	},
++};
++
+ static const struct snd_soc_component_driver soc_component_dev_pcm5102a = {
+ 	.idle_bias_on		= 1,
+ 	.use_pmdown_time	= 1,
+@@ -32,12 +47,17 @@
+ 
+ static int pcm5102a_probe(struct platform_device *pdev)
+ {
++	struct snd_soc_dai_driver *dai;
++
++	dai = (struct snd_soc_dai_driver *)device_get_match_data(&pdev->dev);
++
+ 	return devm_snd_soc_register_component(&pdev->dev, &soc_component_dev_pcm5102a,
+-			&pcm5102a_dai, 1);
++			dai ?: &pcm5102a_dai, 1);
+ }
+ 
+ static const struct of_device_id pcm5102a_of_match[] = {
+-	{ .compatible = "ti,pcm5102a", },
++	{ .compatible = "cirrus,cs4344", .data = &cs4344_dai },
++	{ .compatible = "ti,pcm5102a", .data = &pcm5102a_dai },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, pcm5102a_of_match);

@@ -3,17 +3,16 @@
  * Pastigio FRAME156 with the RK805 PMIC (stock firmware
  * FrameO.DP105F.v2026051219), 2 GB of RAM.
  *
- * Written from the stock Android device tree; not yet run on a frame.
+ * Written from the stock Android device tree.
  * Compared with the RK809 board: the CPU and logic bucks are swapped, the
  * panel, USB-A, SD and Wi-Fi supplies are GPIO switches, the bridge is on
  * i2c1, and the panel timings are different.
  *
  * Left out for now:
- * - Audio: a CS4344 DAC on I2S1 (inverted bit clock), amplifier enable
- *   GPIO3_A0, supply enable GPIO2_C6. Mainline has no driver for it.
  * - DDR scaling: the loader sets the rate. Stock runs 666 MHz only, and the
  *   timings in our DMC driver are the RK809 board's.
- * - The light sensor on SARADC channel 0.
+ * - The light sensor on SARADC channel 0: the frame tested has none fitted,
+ *   and the input reads full scale.
  */
 
 /dts-v1/;
@@ -49,6 +48,58 @@
 		enable-active-high;
 		startup-delay-us = <50000>;
 		vin-supply = <&vcc3v3_lcd>;
+	};
+
+	/* DAC supply; on at all times, as in stock */
+	vcc3v3_acodec: regulator-vcc3v3-acodec {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_acodec";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+		regulator-boot-on;
+		gpio = <&gpio2 RK_PC6 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	/* The DAC has no control port, so no volume control either */
+	cs4344: audio-codec {
+		compatible = "cirrus,cs4344";
+		pinctrl-names = "default";
+		pinctrl-0 = <&i2s1_2ch_mclk>;
+		#sound-dai-cells = <0>;
+	};
+
+	speaker_amp: audio-amplifier {
+		compatible = "simple-audio-amplifier";
+		enable-gpios = <&gpio3 RK_PA0 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&spk_ctl>;
+		sound-name-prefix = "Speaker Amplifier";
+	};
+
+	cs4344-sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "cs4344";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-inversion;
+		simple-audio-card,mclk-fs = <256>;
+		simple-audio-card,aux-devs = <&speaker_amp>;
+		simple-audio-card,widgets = "Speaker", "Speaker";
+		simple-audio-card,routing =
+			"Speaker Amplifier INL", "DAC Playback",
+			"Speaker Amplifier INR", "DAC Playback",
+			"Speaker", "Speaker Amplifier OUTL",
+			"Speaker", "Speaker Amplifier OUTR";
+
+		simple-audio-card,codec {
+			sound-dai = <&cs4344>;
+			clocks = <&cru SCLK_I2S1_OUT>;
+		};
+
+		simple-audio-card,cpu {
+			sound-dai = <&i2s1_2ch>;
+		};
 	};
 
 	vcc5v0_host: regulator-vcc5v0-host {
@@ -256,8 +307,8 @@
 
 	/*
 	 * Silead GSL3676, stock panel config
-	 * Kingvina_FG1509_2_GSL3676_1920x1080. The size and axes are the RK809
-	 * board's, as a starting point: they need checking on a frame.
+	 * Kingvina_FG1509_2_GSL3676_1920x1080. Touches at the edges read 8-1773
+	 * by 24-1127, with the origin at the top left.
 	 */
 	touchscreen@40 {
 		compatible = "silead,gsl3675";
@@ -273,6 +324,13 @@
 		touchscreen-inverted-x;
 		touchscreen-inverted-y;
 	};
+};
+
+&i2s1_2ch {
+	/* As on the RK809 board: see rk3326-pastigio-frame156.dts */
+	assigned-clocks = <&cru SCLK_I2S1_SRC>;
+	assigned-clock-rates = <600000000>;
+	status = "okay";
 };
 
 &io_domains {
@@ -317,6 +375,12 @@
 };
 
 &pinctrl {
+	audio {
+		spk_ctl: spk-ctl {
+			rockchip,pins = <3 RK_PA0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
 	sdmmc {
 		sdmmc_pwr: sdmmc-pwr {
 			rockchip,pins = <3 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
