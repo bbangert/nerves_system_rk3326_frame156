@@ -2,9 +2,9 @@
 
 Some FRAME156 units have another board: an RK805 PMIC instead of the RK809,
 and 2 GB of RAM. These are the differences, read from its stock firmware.
-**Status:** a test image boots on a frame with the screen, touch, GPU, Wi-Fi
-scanning and accelerometer working. Sound plays at 48 kHz. The DDR rate change is
-built but not tried, and the light sensor isn't fitted on the frame tested.
+**Status:** tested from the recovery partition: screen, touch, GPU, sound, DDR
+at 666 MHz, accelerometer and Wi-Fi scanning all work. Not yet installed as
+firmware. The light sensor isn't fitted on the frame tested.
 
 ## Identity
 Both: ro.product.model=FRAME156, brand Pastigio, same DT model string.
@@ -75,9 +75,9 @@ ghost touches, and the directions and range in the device tree are right.
 
 A CS4344 DAC on I2S1, with no control port and so no hardware volume. The
 `pcm5102a` driver covers it (patch 0017). The amplifier enable is GPIO3_A0, the
-DAC supply GPIO2_C6, and stock inverts the bit clock. Heard on a frame at
-48 kHz, with left and right correct. 44.1 kHz failed until patch 0018 let the
-master clock follow the rate; that fix is not tried yet.
+DAC supply GPIO2_C6, and stock inverts the bit clock. Tested at 48 and
+44.1 kHz, with left and right correct; 44.1 kHz needs patch 0018, which lets the
+master clock follow the rate.
 
 `EXTRA_FILES=<dir> scripts/build-test-kernel.sh` adds modules, firmware and
 tools to the test image.
@@ -97,3 +97,5 @@ Compared with the RK809 board's stock device tree:
   (v2.3-332-g7af4354ca). vdd_logic at 666 MHz: 1050/1000/975/950 mV for grades
   L0-L3; we use 1050 mV.
 - The stock kernel picked the plain RK3326 tables, not the PX30S ones.
+- Tested at 666 MHz: 3 passes over 1 GB without an error, vdd_logic steady at
+  1050 mV, 62 C at the hottest. Copies run at 1070 MiB/s, against 589 at 333 MHz.
