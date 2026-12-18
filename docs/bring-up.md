@@ -26,8 +26,8 @@ From stock Android (enable Frameo **Settings → About → Beta → ADB Access**
 SUBSYSTEM=="usb", ATTRS{idVendor}=="2207", MODE="0660", TAG+="uaccess"
 ```
 
-Note that the installed `rkdeveloptool`'s `rl` (read LBA) takes its length in
-bytes, not sectors.
+Note that some builds of `rkdeveloptool` take the length for `rl` (read LBA)
+in bytes and others in sectors. `scripts/install-rockusb.sh` finds out which.
 
 ## Back up first
 

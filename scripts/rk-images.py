@@ -16,6 +16,11 @@ usage:
       boot_android. Without a ramdisk, an empty initramfs is used. Without
       a second stage (Rockchip resource image), U-Boot uses the device tree
       in the unit's own resource partition.
+  rk-images.py bootimg-variant <base.img> <variant.img> <hdr.bin> <second.bin>
+      Take two boot images that differ only in their second stage, and write
+      the variant's header page and second stage. Prints the second stage's
+      offset in the image, in sectors: writing the two files over the base
+      image gives the variant.
   rk-images.py gpt-rename <gpt.bin> <partition number> <name>
       Rename a partition in a primary or backup GPT dump; CRCs are updated.
   rk-images.py gpt-backup <primary.bin> <backup.bin>
@@ -129,6 +134,24 @@ def bootimg(kernel_path, cmdline, dst, ramdisk_path=None, second_path=None):
         f.write(pad(hdr) + pad(kernel) + pad(ramdisk) + (pad(second) if second else b""))
 
 
+def bootimg_variant(base_path, variant_path, hdr_path, second_path):
+    page = 2048
+    base = open(base_path, "rb").read()
+    variant = open(variant_path, "rb").read()
+    kernel_size, _, ramdisk_size = struct.unpack_from("<3I", variant, 8)
+    offset = page
+    for size in (kernel_size, ramdisk_size):
+        offset += -(-size // page) * page
+    # Everything but the header's hash and the second stage has to match
+    if (len(base) != len(variant) or base[:576] != variant[:576]
+            or base[page:offset] != variant[page:offset]):
+        sys.exit("%s and %s differ in more than the second stage" % (
+            base_path, variant_path))
+    open(hdr_path, "wb").write(variant[:page])
+    open(second_path, "wb").write(variant[offset:])
+    print(offset // SECTOR)
+
+
 def gpt_rename(path, number, name):
     buf = bytearray(open(path, "rb").read())
     if buf[SECTOR:SECTOR + 8] == b"EFI PART":
@@ -187,6 +210,8 @@ if __name__ == "__main__":
         ramdisk(args[1], args[2])
     elif len(args) in (4, 5, 6) and args[0] == "bootimg":
         bootimg(args[1], args[2], args[3], *(a or None for a in args[4:]))
+    elif len(args) == 5 and args[0] == "bootimg-variant":
+        bootimg_variant(*args[1:])
     elif len(args) == 4 and args[0] == "gpt-rename":
         gpt_rename(args[1], int(args[2]), args[3])
     elif len(args) == 3 and args[0] == "gpt-backup":

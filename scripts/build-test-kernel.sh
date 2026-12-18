@@ -13,6 +13,9 @@
 #
 #   scripts/build-test-kernel.sh
 #
+# EXTRA_FILES=<dir> adds that directory's contents to the initramfs. With
+# vendor firmware in it, don't publish the image.
+#
 # Output: .build/test/recovery.img (plus Image, the dtb and the initramfs)
 set -euo pipefail
 
@@ -45,7 +48,7 @@ mkdir -p "$DL" "$OUT"
   exit 1
 }
 
-for tool in bc flex bison mkbootimg cpio; do
+for tool in bc flex bison cpio; do
   command -v $tool >/dev/null || { echo "Missing host tool: $tool" >&2; exit 1; }
 done
 
@@ -72,14 +75,16 @@ fetch "https://cdn.kernel.org/pub/linux/kernel/v${LINUX_VERSION%%.*}.x/sha256sum
 (cd "$DL" && grep " $LINUX_TAR\$" "linux-sha256sums-$LINUX_VERSION.asc" | sha256sum -c --quiet)
 
 LINUX=$BUILD/linux-$LINUX_VERSION
-if [ ! -f "$LINUX/.patched" ]; then
+# Patch again when the patches change
+PATCHES_SUM=$(cat "$REPO"/patches/linux/*.patch | sha256sum | cut -d' ' -f1)
+if [ "$(cat "$LINUX/.patched" 2>/dev/null)" != "$PATCHES_SUM" ]; then
   rm -rf "$LINUX"
   tar -xJf "$DL/$LINUX_TAR" -C "$BUILD"
   for p in "$REPO"/patches/linux/*.patch; do
     echo "Applying $(basename "$p")"
     patch -d "$LINUX" -p1 -s < "$p"
   done
-  touch "$LINUX/.patched"
+  echo "$PATCHES_SUM" > "$LINUX/.patched"
 fi
 
 # Config: the system's base config and Nerves fragment
@@ -88,21 +93,25 @@ cp "$REPO/linux/linux-7.1.config" "$LINUX/.config"
 "$LINUX/scripts/kconfig/merge_config.sh" -m -O "$LINUX" "$LINUX/.config" "$REPO/linux/nerves.fragment" >/dev/null
 "${KMAKE[@]}" olddefconfig >/dev/null
 
-cp "$REPO/dts/rk3326-pastigio-frame156.dts" "$LINUX/arch/arm64/boot/dts/"
-"${KMAKE[@]}" rk3326-pastigio-frame156.dtb
+cp "$REPO"/dts/rk3326-pastigio-frame156* "$LINUX/arch/arm64/boot/dts/"
+"${KMAKE[@]}" rk3326-pastigio-frame156.dtb rk3326-pastigio-frame156-rk805.dtb
 
 # The vendor U-Boot parses the device tree in the boot image's resource
 # for its own drivers and can't cope with ours, so it gets the stock one
-# (below), and the test kernel carries ours (patch 0006).
+# (below), and the test kernel carries ours (patch 0006): one per PMIC,
+# picked by the one in the stock device tree.
 DTB=$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156.dtb
+DTB_ALT=$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156-rk805.dtb
 "$LINUX/scripts/config" --file "$LINUX/.config" \
-  --enable ARM64_BUILTIN_DTB_OVERRIDE --set-str ARM64_BUILTIN_DTB_PATH "$DTB"
+  --enable ARM64_BUILTIN_DTB_OVERRIDE --set-str ARM64_BUILTIN_DTB_PATH "$DTB" \
+  --set-str ARM64_BUILTIN_DTB_ALT_PATH "$DTB_ALT" \
+  --set-str ARM64_BUILTIN_DTB_ALT_COMPATIBLE rockchip,rk805
 "${KMAKE[@]}" olddefconfig >/dev/null
 # .incbin isn't dependency-tracked, so always relink the blob
 rm -f "$LINUX/arch/arm64/kernel/builtin_dtb.o"
 "${KMAKE[@]}" Image
 cp "$LINUX/arch/arm64/boot/Image" "$OUT/Image"
-cp "$LINUX/arch/arm64/boot/dts/rk3326-pastigio-frame156.dtb" "$OUT/"
+cp "$DTB" "$DTB_ALT" "$OUT/"
 
 # Static busybox for the initramfs
 BUSYBOX_TAR=busybox-$BUSYBOX_VERSION.tar.bz2
@@ -137,6 +146,10 @@ done < "$BUSYBOX/busybox.links"
 cp "$REPO/scripts/test-initramfs/init" "$RAMDISK/init"
 cp "$REPO/scripts/test-initramfs/udhcpd.conf" "$RAMDISK/etc/"
 chmod +x "$RAMDISK/init"
+# Extra files for a test: modules, firmware, tools
+if [ -n "${EXTRA_FILES:-}" ]; then
+  cp -a "$EXTRA_FILES/." "$RAMDISK/"
+fi
 (cd "$RAMDISK" && find . | LC_ALL=C sort | cpio -o -H newc --quiet --owner=0:0) | gzip -9 > "$OUT/initramfs.cpio.gz"
 
 # Rockchip resource image for U-Boot: the *stock* device tree and logos,
@@ -150,13 +163,9 @@ done
 python3 -I "$REPO/scripts/rk-resource.py" pack "$OUT/resource.img" "${RESOURCE_FILES[@]}"
 
 # Same layout and load addresses as the stock recovery image
-mkbootimg --header_version 0 --pagesize 2048 --base 0x10000000 \
-  --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 \
-  --second_offset 0x00f00000 --tags_offset 0x00000100 \
-  --kernel "$OUT/Image" --ramdisk "$OUT/initramfs.cpio.gz" \
-  --second "$OUT/resource.img" \
-  --cmdline "$CMDLINE" \
-  -o "$OUT/recovery.img"
+python3 -I "$REPO/scripts/rk-images.py" bootimg \
+  "$OUT/Image" "$CMDLINE" "$OUT/recovery.img" \
+  "$OUT/initramfs.cpio.gz" "$OUT/resource.img"
 
 ls -l "$OUT/recovery.img"
 max=$((143360 * 512))

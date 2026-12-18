@@ -22,8 +22,23 @@ fi
 #
 # U-Boot rewrites the first console= to ttyFIQ0, hence the sacrificial
 # first one, and appends init=/init (rootfs_overlay/init links to erlinit).
-python3 -I "$NERVES_DEFCONFIG_DIR/scripts/rk-resource.py" pack \
-    "$BINARIES_DIR/boot-resource.img" "$NERVES_DEFCONFIG_DIR/board/rk-kernel.dtb"
+#
+# The stock device tree has to be the board's own: U-Boot looks for its PMIC
+# there, and our kernel picks its device tree by it. The main images are for
+# the RK809 board. For the RK805 board, fwup writes another header page and
+# second stage over them (see docs/design.md), so the kernel is only in the
+# firmware file once per slot. Both resource images get the same size for that.
+pack_resource() { # output dtb
+    rm -rf "$BINARIES_DIR/boot-resource"
+    mkdir -p "$BINARIES_DIR/boot-resource"
+    cp "$2" "$BINARIES_DIR/boot-resource/rk-kernel.dtb"
+    python3 -I "$NERVES_DEFCONFIG_DIR/scripts/rk-resource.py" pack \
+        "$1" "$BINARIES_DIR/boot-resource/rk-kernel.dtb"
+    truncate -s %256K "$1"
+    rm -rf "$BINARIES_DIR/boot-resource"
+}
+pack_resource "$BINARIES_DIR/boot-resource.img" "$NERVES_DEFCONFIG_DIR/board/rk-kernel.dtb"
+pack_resource "$BINARIES_DIR/boot-resource-rk805.img" "$NERVES_DEFCONFIG_DIR/board/rk-kernel-rk805.dtb"
 CMDLINE_COMMON="rootfstype=squashfs rootwait ro console=ttyFIQ0 console=tty1 console=ttyGS0,115200 consoleblank=0"
 for slot in a b; do
     case $slot in
@@ -33,7 +48,17 @@ for slot in a b; do
     python3 -I "$NERVES_DEFCONFIG_DIR/scripts/rk-images.py" bootimg \
         "$BINARIES_DIR/Image" "root=PARTUUID=$partuuid $CMDLINE_COMMON" \
         "$BINARIES_DIR/boot-$slot.img" "" "$BINARIES_DIR/boot-resource.img"
+    python3 -I "$NERVES_DEFCONFIG_DIR/scripts/rk-images.py" bootimg \
+        "$BINARIES_DIR/Image" "root=PARTUUID=$partuuid $CMDLINE_COMMON" \
+        "$BINARIES_DIR/boot-$slot-rk805.img" "" "$BINARIES_DIR/boot-resource-rk805.img"
+    second=$(python3 -I "$NERVES_DEFCONFIG_DIR/scripts/rk-images.py" bootimg-variant \
+        "$BINARIES_DIR/boot-$slot.img" "$BINARIES_DIR/boot-$slot-rk805.img" \
+        "$BINARIES_DIR/boot-$slot-rk805-header.bin" "$BINARIES_DIR/boot-rk805-second.bin")
+    rm "$BINARIES_DIR/boot-$slot-rk805.img"
 done
+
+# Where the second stage is in the boot images, for fwup.conf
+echo "define(BOOT_SECOND_OFFSET, $second)" > "$BINARIES_DIR/fwup_include/boot-layout.conf"
 
 (cd "$NERVES_DEFCONFIG_DIR" && ELIXIR_ERL_OPTIONS="+fnu" mix generate_fwup_conf)
 

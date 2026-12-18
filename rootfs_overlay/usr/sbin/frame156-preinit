@@ -30,4 +30,16 @@ load_rk915 </dev/null >/dev/null 2>&1 &
 # nerves_runtime passes too: never unmount anything (/root is mounted).
 fwup -q -U -t reconcile -d /dev/mmcblk0 /usr/share/fwup/ops.fw </dev/null >/dev/null 2>&1
 
+# Upgrades choose the boot image by the board recorded in the environment.
+# The kernel picked its device tree by the board's PMIC, so go by that. The
+# shell drops the NULs between the compatible strings.
+case "$(cat /proc/device-tree/compatible 2>/dev/null)" in
+    pastigio,frame156-rk805*) board=rk805 ;;
+    pastigio,frame156*) board=rk809 ;;
+    *) board= ;;
+esac
+if [ -n "$board" ]; then
+    fwup -q -U -t "board.$board" -d /dev/mmcblk0 /usr/share/fwup/ops.fw </dev/null >/dev/null 2>&1
+fi
+
 exit 0

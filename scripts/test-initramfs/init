@@ -21,6 +21,22 @@ log() { echo "frame156-test: $*" > /dev/kmsg; }
 log "initramfs up"
 ls /sys/fs/pstore > /dev/kmsg 2>&1
 
+# If this was started by "boot-recovery" in misc (see docs/rk805-board.md),
+# clear it: U-Boot never does, and would boot this image forever. This
+# U-Boot reads the message 16 KiB into misc.
+(
+  i=0
+  while [ ! -b /dev/mmcblk0p3 ] && [ $i -lt 30 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if grep -q '^PARTNAME=misc$' /sys/class/block/mmcblk0p3/uevent &&
+    [ "$(dd if=/dev/mmcblk0p3 bs=2048 skip=8 count=1 2>/dev/null | head -c 13)" = boot-recovery ]; then
+    dd if=/dev/zero of=/dev/mmcblk0p3 bs=2048 seek=8 count=1 conv=fsync 2>/dev/null
+    log "cleared boot-recovery from misc"
+  fi
+) &
+
 # Bring up the CDC ECM side of the USB gadget
 i=0
 while [ ! -e /sys/class/net/usb0 ] && [ $i -lt 30 ]; do

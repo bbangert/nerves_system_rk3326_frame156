@@ -1,0 +1,21 @@
+From: Ben Bangert <100193+bbangert@users.noreply.github.com>
+Subject: [PATCH] clk: rockchip: px30: let the I2S1 master clock set its rate
+
+The I2S1 master clock output picks between clk_i2s1 and the 12 MHz
+crystal, but can't change the rate of clk_i2s1. A codec asking for
+12.288 MHz got 12 MHz, and one asking for 11.2896 MHz got an error, so
+44.1 kHz didn't play on the FRAME156 board with the RK805. Pass the rate
+on to the parent, as the RK3308 does.
+
+---
+--- a/drivers/clk/rockchip/clk-px30.c
++++ b/drivers/clk/rockchip/clk-px30.c
+@@ -637,7 +637,7 @@
+ 			&px30_i2s1_fracmux),
+ 	GATE(SCLK_I2S1, "clk_i2s1", "clk_i2s1_mux", CLK_SET_RATE_PARENT,
+ 			PX30_CLKGATE_CON(10), 2, GFLAGS),
+-	COMPOSITE_NODIV(0, "clk_i2s1_out_pre", mux_i2s1_out_p, 0,
++	COMPOSITE_NODIV(0, "clk_i2s1_out_pre", mux_i2s1_out_p, CLK_SET_RATE_PARENT,
+ 			PX30_CLKSEL_CON(30), 15, 1, MFLAGS,
+ 			PX30_CLKGATE_CON(10), 3, GFLAGS),
+ 	GATE(SCLK_I2S1_OUT, "clk_i2s1_out", "clk_i2s1_out_pre", CLK_SET_RATE_PARENT,
