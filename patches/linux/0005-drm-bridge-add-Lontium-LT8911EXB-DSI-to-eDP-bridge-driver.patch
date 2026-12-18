@@ -39,7 +39,7 @@ configuration happens in atomic_enable from the adjusted mode.
  obj-$(CONFIG_DRM_LONTIUM_LT9611) += lontium-lt9611.o
 --- a/drivers/gpu/drm/bridge/lontium-lt8911exb.c
 +++ b/drivers/gpu/drm/bridge/lontium-lt8911exb.c
-@@ -0,0 +1,593 @@
+@@ -0,0 +1,596 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Lontium LT8911EXB MIPI DSI to eDP bridge driver
@@ -378,13 +378,16 @@ configuration happens in atomic_enable from the adjusted mode.
 + */
 +static bool lt8911exb_link_up(struct lt8911exb *ctx, int *result)
 +{
-+	int i;
++	int i, val;
 +
++	*result = 0;
 +	lt8911exb_write(ctx, REG_PAGE, 0xac);
 +	for (i = 0; i < 50; i++) {
-+		*result = lt8911exb_read(ctx, LT_RESULT);
-+		if (*result >= 0 && (*result & LT_RESULT_DONE))
-+			return (*result & LT_RESULT_MASK) == LT_RESULT_OK;
++		val = lt8911exb_read(ctx, LT_RESULT);
++		if (val >= 0)
++			*result = val;
++		if (val >= 0 && (val & LT_RESULT_DONE))
++			return (val & LT_RESULT_MASK) == LT_RESULT_OK;
 +		msleep(20);
 +	}
 +	return false;
@@ -448,7 +451,7 @@ configuration happens in atomic_enable from the adjusted mode.
 +		if (try > 1)
 +			lt8911exb_reset(ctx);
 +		if (lt8911exb_check_chipid(ctx))
-+			return;
++			continue;
 +
 +		lt8911exb_mipi_timing(ctx, &t);
 +		lt8911exb_edp_timing(ctx, &t);
