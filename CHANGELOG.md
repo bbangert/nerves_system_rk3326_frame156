@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* LT8911EXB bridge: check that the eDP link came up, and reset the chip and
+  set it up again (up to 3 tries) if not. A failed link used to leave the
+  panel black with its backlight on until the next display restart
 * Device tree for FRAME156 boards with an RK805 PMIC. The kernel
   carries both and picks by the PMIC in the stock device tree
 * `silead` touch driver: accept a chip that does not acknowledge its reset

@@ -39,7 +39,7 @@ configuration happens in atomic_enable from the adjusted mode.
  obj-$(CONFIG_DRM_LONTIUM_LT9611) += lontium-lt9611.o
 --- a/drivers/gpu/drm/bridge/lontium-lt8911exb.c
 +++ b/drivers/gpu/drm/bridge/lontium-lt8911exb.c
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,596 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Lontium LT8911EXB MIPI DSI to eDP bridge driver
@@ -51,6 +51,7 @@ configuration happens in atomic_enable from the adjusted mode.
 + * atomic_enable from the CRTC's adjusted mode.
 + */
 +
++#include <linux/bits.h>
 +#include <linux/delay.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/i2c.h>
@@ -70,6 +71,14 @@ configuration happens in atomic_enable from the adjusted mode.
 +
 +#define CHIPID0				0x17
 +#define CHIPID1				0x05
++
++/* Page 0xac: the result of the eDP link training */
++#define LT_RESULT			0x82
++#define LT_RESULT_DONE			BIT(5)
++#define LT_RESULT_MASK			0x1f
++#define LT_RESULT_OK			0x1e
++
++#define LINK_TRIES			3
 +
 +struct lt8911exb {
 +	struct drm_bridge		bridge;
@@ -363,6 +372,27 @@ configuration happens in atomic_enable from the adjusted mode.
 +	lt8911exb_write(ctx, 0x0c, 0xc5);
 +}
 +
++/*
++ * Wait for the training started by lt8911exb_link_train() to finish. Without
++ * a trained link the panel stays black with its backlight on.
++ */
++static bool lt8911exb_link_up(struct lt8911exb *ctx, int *result)
++{
++	int i, val;
++
++	*result = 0;
++	lt8911exb_write(ctx, REG_PAGE, 0xac);
++	for (i = 0; i < 50; i++) {
++		val = lt8911exb_read(ctx, LT_RESULT);
++		if (val >= 0)
++			*result = val;
++		if (val >= 0 && (val & LT_RESULT_DONE))
++			return (val & LT_RESULT_MASK) == LT_RESULT_OK;
++		msleep(20);
++	}
++	return false;
++}
++
 +static int lt8911exb_attach(struct drm_bridge *bridge,
 +			    struct drm_encoder *encoder,
 +			    enum drm_bridge_attach_flags flags)
@@ -370,6 +400,15 @@ configuration happens in atomic_enable from the adjusted mode.
 +	struct lt8911exb *ctx = bridge_to_lt8911exb(bridge);
 +
 +	return drm_bridge_attach(encoder, ctx->panel_bridge, &ctx->bridge, flags);
++}
++
++/* Pulse reset; the chip is held in reset while the line is low */
++static void lt8911exb_reset(struct lt8911exb *ctx)
++{
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	msleep(20);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++	msleep(100);
 +}
 +
 +static void lt8911exb_atomic_pre_enable(struct drm_bridge *bridge,
@@ -382,11 +421,7 @@ configuration happens in atomic_enable from the adjusted mode.
 +	if (ret)
 +		dev_err(ctx->dev, "failed to enable vdd: %d\n", ret);
 +
-+	/* Pulse reset; the chip is held in reset while the line is low */
-+	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
-+	msleep(20);
-+	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
-+	msleep(100);
++	lt8911exb_reset(ctx);
 +}
 +
 +static void lt8911exb_atomic_enable(struct drm_bridge *bridge,
@@ -397,6 +432,7 @@ configuration happens in atomic_enable from the adjusted mode.
 +	struct drm_connector *connector;
 +	struct lt8911exb_timing t;
 +	struct drm_crtc *crtc;
++	int result = 0, try;
 +	bool bpc8;
 +
 +	connector = drm_atomic_get_new_connector_for_encoder(state, bridge->encoder);
@@ -407,14 +443,30 @@ configuration happens in atomic_enable from the adjusted mode.
 +	lt8911exb_timing_from_mode(&crtc_state->adjusted_mode, &t);
 +	bpc8 = connector->display_info.bpc != 6;
 +
-+	if (lt8911exb_check_chipid(ctx))
-+		return;
++	/*
++	 * Training now and then fails, and training again on a chip that's
++	 * already set up fails too, so every further try starts from reset.
++	 */
++	for (try = 1; try <= LINK_TRIES; try++) {
++		if (try > 1)
++			lt8911exb_reset(ctx);
++		if (lt8911exb_check_chipid(ctx))
++			continue;
 +
-+	lt8911exb_mipi_timing(ctx, &t);
-+	lt8911exb_edp_timing(ctx, &t);
-+	lt8911exb_setup(ctx, &t, bpc8);
-+	lt8911exb_video_check(ctx);
-+	lt8911exb_link_train(ctx);
++		lt8911exb_mipi_timing(ctx, &t);
++		lt8911exb_edp_timing(ctx, &t);
++		lt8911exb_setup(ctx, &t, bpc8);
++		lt8911exb_video_check(ctx);
++		lt8911exb_link_train(ctx);
++		if (lt8911exb_link_up(ctx, &result))
++			break;
++		dev_warn(ctx->dev, "eDP link training failed (%02x), try %d of %d\n",
++			 result, try, LINK_TRIES);
++	}
++	if (try > LINK_TRIES)
++		dev_err(ctx->dev, "no eDP link: the panel will stay black\n");
++	else
++		dev_info(ctx->dev, "eDP link up (%02x), try %d\n", result, try);
 +
 +	dev_dbg(ctx->dev, "enabled %ux%u, %u kHz, %d DSI lanes, %d eDP lanes\n",
 +		t.hact, t.vact, t.pclk_10khz * 10, ctx->dsi_lanes, ctx->edp_lanes);

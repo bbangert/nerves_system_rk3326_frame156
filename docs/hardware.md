@@ -169,6 +169,15 @@ vccio4 `vcc_3v0`, vccio5 `vcc_3v0`; pmuio1/2 `vcc3v0_pmu`.
   the logo seen after a *warm* reboot is probably the bridge still
   running with the config from the previous kernel. Confirm by
   checking for a logo on a cold power-on.
+- The eDP link doesn't always come up. Seen once in about 20 boots (RK805
+  board, 2026-12-18): black panel, backlight on, nothing in the log. The
+  driver now reads the training result (page 0xac, reg 0x82: bit 5 done, low
+  bits 0x1e for success: 0x3e here) and logs `eDP link up (3e), try 1`. If it
+  failed, it pulses reset and programs the chip again, up to 3 tries.
+  Seen working the same day: `eDP link training failed (31), try 1 of 3`,
+  then `eDP link up (3e), try 2`, with a picture.
+  Training again without the reset fails (result 0xa0), tested by making
+  every result count as a failure.
 - Backlight: `pwm1` at 1 kHz (period 1,000,000 ns), enable gpio3 16
   (GPIO3_C0), 256 levels, default 200.
 - U-Boot's logo buffer is reserved at `0x3df00000`, size `0x5eec36`.
